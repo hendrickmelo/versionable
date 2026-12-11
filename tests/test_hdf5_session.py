@@ -11,7 +11,7 @@ import pytest
 h5py = pytest.importorskip("h5py")
 
 from dataclasses import dataclass, field
-from typing import Annotated
+from typing import Annotated, Any
 
 import numpy as np
 import numpy.typing as npt
@@ -987,8 +987,41 @@ class _WithFloat32(
     data: npt.NDArray[np.float32] = field(default_factory=lambda: np.empty(0, dtype=np.float32))
 
 
+@dataclass
+class _WithBareNDArray(
+    Versionable,
+    version=1,
+    register=False,
+):
+    data: npt.NDArray = field(default_factory=lambda: np.empty(0))
+
+
+@dataclass
+class _WithAnyNDArray(
+    Versionable,
+    version=1,
+    register=False,
+):
+    data: npt.NDArray[Any] = field(default_factory=lambda: np.empty(0))
+
+
 class TestDtypeInference:
     """On-disk dtype inferred from NDArray type annotations."""
+
+    @pytest.mark.parametrize("cls", [_WithBareNDArray, _WithAnyNDArray], ids=["NDArray", "NDArray[Any]"])
+    def test_unconstrained_dtype_keeps_value_dtype(self, cls: type[Versionable], tmp_path: object) -> None:
+        """An NDArray without a concrete dtype stores each assigned array in its own dtype, also on resume."""
+        path = f"{tmp_path}/test.h5"
+        with versionable.hdf5.open(cls, path) as obj:
+            obj.data = np.arange(3, dtype=np.int32)
+            assert obj.data.dtype == np.int32
+
+        with versionable.hdf5.open(cls, path, mode="resume") as obj:
+            obj.data = np.arange(4, dtype=np.float64)
+
+        loaded = versionable.load(cls, path)
+        np.testing.assert_array_equal(loaded.data, np.arange(4, dtype=np.float64))
+        assert loaded.data.dtype == np.float64
 
     def test_float64_stored_as_float32(self, tmp_path: object) -> None:
         """Assigning float64 data to an NDArray[float32] field stores as float32."""

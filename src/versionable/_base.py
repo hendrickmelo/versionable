@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Any, ClassVar
 
 from versionable._hash import computeHash
+from versionable._numpy_aliases import expandNumpyArrayAliases
 from versionable.errors import HashMismatchError, VersionableError
 
 logger = logging.getLogger(__name__)
@@ -234,7 +235,7 @@ def _resolveFields(cls: type) -> dict[str, Any]:
         # Skip ClassVar written as string
         if isinstance(fieldType, str) and fieldType.startswith("ClassVar"):
             continue
-        fields[fieldName] = fieldType
+        fields[fieldName] = expandNumpyArrayAliases(fieldType)
 
     return fields
 

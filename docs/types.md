@@ -84,6 +84,9 @@ class Shape(Versionable, version=1, hash="..."):
   loading. See [Backends](backends.md).
 - **JSON / TOML:** Stored as base64-compressed npz blobs.
 - **YAML:** Stored as a `__ver_json__` wrapper containing the base64-compressed npz blob as a JSON string.
+- **Schema hash:** The hash covers the array annotation, including its dtype. `NDArray[np.uint8]` and
+  `np.ndarray[tuple[Any, ...], np.dtype[np.uint8]]` hash identically; bare `np.ndarray` hashes differently. The hash of
+  an `NDArray` field is the same under every numpy version from 2.3 on.
 
 ## Custom Converters
 
