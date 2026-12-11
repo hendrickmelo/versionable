@@ -45,12 +45,13 @@ pixi run test             # pytest
 
 ## CI Environments
 
-CI runs in two environments:
+CI runs in three environments:
 
 - **default** — all backends installed (JSON, TOML, YAML, HDF5)
 - **minimal** — JSON backend only (no h5py, pyyaml, or toml)
+- **numpy25** — all backends with numpy 2.5 (type checks and tests)
 
-You can run both locally:
+You can run them all locally:
 
 ```bash
 pixi run ci-all
