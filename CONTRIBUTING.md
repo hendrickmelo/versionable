@@ -142,6 +142,7 @@ src/versionable/       Source code (src layout)
   _api.py              save() / load() entry points
   _base.py             Versionable mixin, registry, metadata
   _hash.py             Schema hash computation
+  _numpy_aliases.py    Expansion of numpy's array type aliases
   _types.py            Type converter registry + built-in converters
   _migration.py        Declarative and imperative migrations
   _backend.py          Backend abstract base class
