@@ -14,6 +14,10 @@ import types
 import typing
 from typing import Any
 
+# A bare ``NDArray`` leaves its scalar type open; numpy 2.4 named that type variable ``_ScalarT``
+# where numpy 2.5 names it ``ScalarT``.  Expanding a bare alias with this one keeps the name.
+_ScalarT = typing.TypeVar("_ScalarT")
+
 
 def expandNumpyArrayAliases(tp: Any) -> Any:  # Any: type annotations have no common type
     """Return *tp* with numpy aliases of ndarray types replaced by the ndarray types they stand for.
@@ -22,6 +26,10 @@ def expandNumpyArrayAliases(tp: Any) -> Any:  # Any: type annotations have no co
     appears in *tp*, including inside unions, ``Annotated`` and containers.  Other numpy
     aliases, such as ``ArrayLike``, are left as they are outside an ndarray's arguments.
     """
+    # Plain classes, such as int or a Versionable, hold no aliases
+    if isinstance(tp, type):
+        return tp
+
     aliasValue = _numpyAliasValue(tp)
     if aliasValue is not None and _isNdarray(typing.get_origin(aliasValue)):
         return _expandArrayArgs(aliasValue)
@@ -40,12 +48,18 @@ def expandNumpyArrayAliases(tp: Any) -> Any:  # Any: type annotations have no co
 
 
 def _expandArrayArgs(arrayType: Any) -> Any:  # Any: an ndarray generic alias
-    """Expand the numpy aliases, such as the shape type, in an ndarray type's arguments."""
+    """Expand the shape alias (numpy 2.5's ``_AnyShape``) and array aliases in an ndarray type's arguments."""
     args = typing.get_args(arrayType)
-    newArgs = tuple(expandNumpyArrayAliases(_numpyAliasValue(arg) or arg) for arg in args)
+    newArgs = tuple(expandNumpyArrayAliases(_shapeAliasValue(arg) or arg) for arg in args)
     if newArgs == args:
         return arrayType
     return typing.get_origin(arrayType)[newArgs]
+
+
+def _shapeAliasValue(tp: Any) -> Any | None:  # Any: type annotations have no common type
+    """Return the tuple type that a numpy shape alias stands for, or None if *tp* is not one."""
+    value = _numpyAliasValue(tp)
+    return value if typing.get_origin(value) is tuple else None
 
 
 def _numpyAliasValue(tp: Any) -> Any | None:  # Any: type annotations have no common type
@@ -58,8 +72,10 @@ def _numpyAliasValue(tp: Any) -> Any | None:  # Any: type annotations have no co
         return None
     value = alias.__value__
     args = typing.get_args(tp) if alias is not tp else ()
-    if not args:
+    if not alias.__type_params__:
         return value
+    if not args:
+        args = (_ScalarT,) * len(alias.__type_params__)
     substitutions = dict(zip(alias.__type_params__, args, strict=True))
     return value[tuple(substitutions[param] for param in value.__parameters__)]
 

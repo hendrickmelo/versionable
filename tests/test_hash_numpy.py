@@ -31,6 +31,7 @@ _FLOAT32_ARRAY = "ndarray[tuple[typing.Any, Ellipsis], numpy.dtype[numpy.float32
             "ndarray[tuple[int], numpy.dtype[numpy.float64]]",
             id="ndarray-shape-typed",
         ),
+        pytest.param(npt.NDArray, "ndarray[tuple[typing.Any, Ellipsis], numpy.dtype[~_ScalarT]]", id="NDArray-bare"),
         pytest.param(np.ndarray, "ndarray", id="ndarray-bare"),
         pytest.param(npt.NDArray[np.uint8] | None, f"Union[None, {_UINT8_ARRAY}]", id="optional-NDArray"),
         pytest.param(
@@ -41,6 +42,7 @@ _FLOAT32_ARRAY = "ndarray[tuple[typing.Any, Ellipsis], numpy.dtype[numpy.float32
         pytest.param(Annotated[npt.NDArray[np.uint8], "metadata"], _UINT8_ARRAY, id="Annotated-NDArray"),
         pytest.param(list[npt.NDArray[np.float32]], f"list[{_FLOAT32_ARRAY}]", id="list-of-NDArray"),
         pytest.param(npt.ArrayLike, "ArrayLike", id="ArrayLike-not-an-array"),
+        pytest.param(np.ndarray[Any, npt.DTypeLike], "ndarray[typing.Any, DTypeLike]", id="DTypeLike-in-ndarray"),
     ],
 )
 def test_array_canonical_name_matches_numpy_2_4(tp: Any, expected: str) -> None:
