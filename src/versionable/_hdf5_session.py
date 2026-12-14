@@ -52,8 +52,9 @@ _proxyClassCache: dict[type, type] = {}
 
 
 def _dtypeFromAnnotation(fieldType: Any) -> np.dtype[Any] | None:
-    """Extract dtype from an NDArray[X] annotation, or None for bare np.ndarray.
+    """Extract dtype from an NDArray[X] annotation, or None when it names no concrete dtype.
 
+    Bare ``np.ndarray``, bare ``NDArray`` (a type variable) and ``NDArray[Any]`` give None.
     For ``Annotated[NDArray[np.float32], ...]``, unwraps the Annotated layer first.
     """
     # Unwrap Annotated
@@ -66,7 +67,7 @@ def _dtypeFromAnnotation(fieldType: Any) -> np.dtype[Any] | None:
     for arg in typing.get_args(fieldType):
         if typing.get_origin(arg) is np.dtype:
             inner = typing.get_args(arg)
-            if inner:
+            if inner and inner[0] is not Any and not isinstance(inner[0], typing.TypeVar):
                 result: np.dtype[Any] = np.dtype(inner[0])
                 return result
     return None

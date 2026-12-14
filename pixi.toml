@@ -22,7 +22,7 @@ nbclean = "nb-clean clean examples/"
 nbclean_check = "nb-clean check examples/"
 cleanup = { depends-on = ["format", "ruff", "mypy", "pyright", "prettier", "mdlint", "nbclean"] }
 ci = { depends-on = ["format_check", "ruff_check", "mypy", "pyright", "prettier_check", "mdlint_check", "nbclean_check", "test"] }
-ci-all = { cmd = "pixi run -e default ci && pixi run -e minimal ci", description = "Run CI in all environments" }
+ci-all = { cmd = "pixi run -e default ci && pixi run -e minimal ci && pixi run -e numpy25 ci", description = "Run CI in all environments" }
 
 [dependencies]
 python = ">=3.12,<3.14"
@@ -50,6 +50,13 @@ nodejs = ">=20"
 
 [feature.test.pypi-dependencies]
 mypy = ">=1.10"
+
+[feature.numpy25.dependencies]
+numpy = ">=2.5,<2.6"
+
+# Runs the checks numpy can affect; formatting and lint are covered by the default env.
+[feature.numpy25.tasks]
+ci = { depends-on = ["mypy", "pyright", "test"] }
 
 [feature.dev.dependencies]
 ipython = ">=8"
@@ -83,4 +90,5 @@ ci = { depends-on = ["format_check", "ruff_check", "mypy", "pyright", "prettier_
 [environments]
 default = { features = ["test", "dev", "toml", "yaml", "hdf5"] }
 minimal = { features = ["test", "minimal"] }
+numpy25 = { features = ["test", "toml", "yaml", "hdf5", "numpy25"] }
 docs = { features = ["docs"] }

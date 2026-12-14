@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        environment: [default, minimal]
+        environment: [default, minimal, numpy25]
     steps:
       - uses: actions/checkout@v5
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `NDArray` fields work under numpy 2.5, which turned `numpy.typing.NDArray` into a `type` alias: their schema hashes
+  match numpy 2.4's, so declared hashes stay valid, and arrays load back as arrays.
 - `DatasetArray` is importable from `versionable.hdf5`, so session code can narrow an ndarray field to it before calling
   `.append()` or `.resize()` without reaching into a private module.
 - The docs declare imperative migrations as `@staticmethod` under `@migration`. Without it pyright and pyrefly read
