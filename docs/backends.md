@@ -29,8 +29,37 @@ file.
 | Nested objects        | Yes  | Yes  | Yes  | Yes   |
 | Large numpy arrays    | Slow | Slow | Slow | Fast  |
 | Lazy loading          | No   | No   | No   | Yes   |
+| Text streams          | Yes  | Yes  | Yes  | No    |
 | Hand-editable         | Good | Fair | Best | No    |
 | External tool support | Wide | Wide | Good | Niche |
+
+## Streams
+
+`save()` and `load()` also take a text stream in place of a path: `io.StringIO`, or any file object opened in text mode.
+Use it to keep an object somewhere other than a file, such as a JSON column in a database.
+
+```python
+import io
+from versionable import JsonBackend
+
+stream = io.StringIO()
+versionable.save(config, stream, backend=JsonBackend)
+row = stream.getvalue()  # the same text save(config, "config.json") writes
+
+loaded = versionable.load(SensorConfig, io.StringIO(row), backend=JsonBackend)
+```
+
+- `backend=` is required: a stream has no extension to detect the format from. `JsonBackend`, `TomlBackend` and
+  `YamlBackend` support streams; `Hdf5Backend` raises `BackendError`.
+- The text is identical to the file form, and `load()` applies the same version handling, migrations, `assumeVersion`
+  and literal validation.
+- The caller owns the stream. `save()` writes at the current position and `load()` reads from the current position to
+  the end; neither closes nor rewinds it.
+- Text streams only. A binary stream raises `BackendError`; wrap it in `io.TextIOWrapper(raw, encoding="utf-8")`.
+- `preload` and `metadataOnly` are ignored, as they are for the text backends' files. `loadDynamic()` takes a path only.
+
+A custom backend supports streams by overriding `Backend.saveStream()` and `Backend.loadStream()`. A backend that does
+not override them keeps working with paths and raises `BackendError` for a stream.
 
 ## YAML
 
@@ -234,6 +263,8 @@ HDF5 is the right choice when your dataclasses contain large numpy arrays — re
 any dataset where reading the whole file into memory upfront would be slow or wasteful. Unlike JSON and TOML, HDF5
 stores arrays as binary compressed datasets, so a 100 MB array saves and loads in a fraction of the time it would take
 as text.
+
+HDF5 needs a file path: passing a stream with `backend=Hdf5Backend` raises `BackendError`.
 
 The HDF5 backend depends on `h5py`, which in turn requires the HDF5 C library — a non-trivial native dependency that
 adds significant installation overhead. It is therefore kept as an optional extra so that projects using only JSON or

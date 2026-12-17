@@ -96,6 +96,15 @@ loaded = versionable.load(MyClass, "config.json")
 obj = versionable.loadDynamic("config.yaml")
 ```
 
+`save()` and `load()` take a text stream (`io.StringIO`, a text-mode file object) in place of the path, with `backend=`
+required. JSON, TOML and YAML only; the stream is neither closed nor rewound.
+
+```python
+stream = io.StringIO()
+versionable.save(obj, stream, backend=versionable.JsonBackend)
+loaded = versionable.load(Config, io.StringIO(stream.getvalue()), backend=versionable.JsonBackend)
+```
+
 ### Save Options
 
 | Option            | Backends   | Description                                |
@@ -109,7 +118,7 @@ obj = versionable.loadDynamic("config.yaml")
 | ---------------- | -------- | -------------------------------------------------------- |
 | `preload`        | HDF5     | `["field"]` or `"*"` — eager-load arrays instead of lazy |
 | `metadataOnly`   | HDF5     | Skip arrays entirely (fastest for metadata scanning)     |
-| `upgradeInPlace` | All      | Allow migrations that rewrite the file                   |
+| `upgradeInPlace` | All      | Allow migrations marked `.requiresUpgrade()` to run      |
 | `assumeVersion`  | All      | Override the version read from file metadata             |
 
 ## Backends
