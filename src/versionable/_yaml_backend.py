@@ -22,7 +22,6 @@ are lost on round-trip.
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from typing import Any, ClassVar
 
 try:
@@ -30,27 +29,29 @@ try:
 except ImportError as e:
     raise ImportError("YAML backend requires pyyaml — install it with: `pip install pyyaml`") from e
 
-from versionable._backend import Backend, registerBackend
+from versionable._backend import registerBackend
 from versionable._base import _resolveFields
+from versionable._text_backend import TextBackend
 from versionable._types import serialize
 from versionable.errors import BackendError
 
 
-class YamlBackend(Backend):
-    """YAML file backend for human-readable config and data files."""
+class YamlBackend(TextBackend):
+    """YAML backend for human-readable config and data, to a file or a text stream."""
 
     nativeTypes: ClassVar[set[type]] = set()
+    formatName: ClassVar[str] = "YAML"
 
-    def save(
+    def _encode(
         self,
         fields: dict[str, Any],
         meta: dict[str, Any],
-        path: Path,
+        source: str,
         *,
         cls: type,
         _rootId: int | None = None,
         **kwargs: Any,
-    ) -> None:
+    ) -> str:
         fieldTypes = _resolveFields(cls)
         # Seed cycle detection with the root object's id (when provided
         # by ``_api.save``) so a self-reference is reported at the
@@ -74,30 +75,29 @@ class YamlBackend(Backend):
         commentDefaults: bool = kwargs.get("commentDefaults", False)
 
         try:
-            content = yaml.dump(data, default_flow_style=False, sort_keys=False)
+            content: str = yaml.dump(data, default_flow_style=False, sort_keys=False)
             if commentDefaults:
                 content = _commentDefaultLines(content, fields, meta["name"])
-            path.write_text(content, encoding="utf-8")
-        except (OSError, yaml.YAMLError) as e:
-            raise BackendError(f"Failed to write YAML to {path}: {e}") from e
+        except yaml.YAMLError as e:
+            raise BackendError(f"Failed to write YAML to {source}: {e}") from e
+        return content
 
-    def load(self, path: Path) -> tuple[dict[str, Any], dict[str, Any]]:
+    def _decode(self, text: str, source: str) -> tuple[dict[str, Any], dict[str, Any]]:
         try:
-            text = path.read_text(encoding="utf-8")
             data = yaml.safe_load(text)
-        except (OSError, yaml.YAMLError) as e:
-            raise BackendError(f"Failed to read YAML from {path}: {e}") from e
+        except yaml.YAMLError as e:
+            raise BackendError(f"Failed to read YAML from {source}: {e}") from e
 
         if not isinstance(data, dict):
-            raise BackendError(f"Expected YAML mapping in {path}, got {type(data).__name__}")
+            raise BackendError(f"Expected YAML mapping in {source}, got {type(data).__name__}")
 
         metaTable = data.pop("__versionable__", {})
         if not isinstance(metaTable, dict):
-            raise BackendError(f"Expected __versionable__ to be a mapping in {path}, got {type(metaTable).__name__}")
+            raise BackendError(f"Expected __versionable__ to be a mapping in {source}, got {type(metaTable).__name__}")
         fileFormat = metaTable.get("format", metaTable.get("__FORMAT__"))
         if fileFormat is not None:
             raise BackendError(
-                f"File {path} uses versionable format {fileFormat!r}, but this version only supports "
+                f"File {source} uses versionable format {fileFormat!r}, but this version only supports "
                 f"format-less files. Upgrade versionable to read this file."
             )
 
@@ -110,7 +110,7 @@ class YamlBackend(Backend):
         try:
             data = _fromYamlSafe(data)
         except (ValueError, TypeError) as e:
-            raise BackendError(f"Failed to decode embedded JSON in {path}: {e}") from e
+            raise BackendError(f"Failed to decode embedded JSON in {source}: {e}") from e
 
         return data, meta
 

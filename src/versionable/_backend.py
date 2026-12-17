@@ -4,13 +4,29 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Protocol
 
 from versionable.errors import BackendError
 
 
+class TextWriter(Protocol):
+    """A writable text stream, such as ``io.StringIO`` or a file opened in text mode."""
+
+    def write(self, s: str, /) -> object: ...
+
+
+class TextReader(Protocol):
+    """A readable text stream, such as ``io.StringIO`` or a file opened in text mode."""
+
+    def read(self) -> str: ...
+
+
 class Backend(ABC):
-    """Abstract base for storage backends."""
+    """Abstract base for storage backends.
+
+    ``save`` and ``load`` are required.  ``saveStream`` and ``loadStream``
+    are optional: a backend that does not override them refuses streams.
+    """
 
     nativeTypes: ClassVar[set[type]] = set()
 
@@ -42,6 +58,29 @@ class Backend(ABC):
             metadata_dict should contain ``version``, ``hash``,
             ``object`` keys.
         """
+
+    def saveStream(
+        self,
+        fields: dict[str, Any],
+        meta: dict[str, Any],
+        stream: TextWriter,
+        *,
+        cls: type,
+        **kwargs: Any,
+    ) -> None:
+        """Write fields and metadata to *stream* without closing or seeking it.
+
+        Takes the same arguments as :meth:`save`, with a text stream in
+        place of the path.
+        """
+        raise BackendError(f"{type(self).__name__} does not support streams; pass a file path instead.")
+
+    def loadStream(self, stream: TextReader) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Read fields and metadata from *stream* without closing or seeking it.
+
+        Returns the same tuple as :meth:`load`.
+        """
+        raise BackendError(f"{type(self).__name__} does not support streams; pass a file path instead.")
 
 
 # Extension → Backend class mapping

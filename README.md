@@ -91,6 +91,17 @@ config = SensorConfig(name="experiment-A", value=9.81)
 versionable.save(config, "config.json")
 ```
 
+The same call writes to a text stream, for storing the object somewhere other than a file, such as a database column:
+
+```python
+import io
+from versionable import JsonBackend
+
+stream = io.StringIO()
+versionable.save(config, stream, backend=JsonBackend)
+loaded = versionable.load(SensorConfig, io.StringIO(stream.getvalue()), backend=JsonBackend)
+```
+
 A few weeks later you rename `value` to `magnitude`. Without versionable, old files silently load with missing data.
 With it, you bump the version and declare a migration — old files upgrade automatically:
 

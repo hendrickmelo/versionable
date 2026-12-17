@@ -24,7 +24,7 @@ from __future__ import annotations
 from importlib.metadata import version as _version
 
 from versionable._api import load, loadDynamic, save
-from versionable._backend import Backend, registerBackend
+from versionable._backend import Backend, TextReader, TextWriter, registerBackend
 from versionable._base import (
     Versionable,
     VersionableMetadata,
@@ -84,6 +84,8 @@ __all__ = [
     "Migration",
     "MigrationContext",
     "MigrationError",
+    "TextReader",
+    "TextWriter",
     "TomlBackend",
     "UnknownFieldError",
     "UpgradeRequiredError",

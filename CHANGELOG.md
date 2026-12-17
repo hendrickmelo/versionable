@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `save()` and `load()` accept a text stream (`io.StringIO` or a text-mode file object) in place of a path, with
+  `backend=` given explicitly. JSON, TOML and YAML support it; the text and the load behaviour match the file form, and
+  the stream is neither closed nor rewound.
+- `Backend` gains optional `saveStream()` and `loadStream()` methods. Backends that do not override them are unaffected
+  and raise `BackendError` for a stream, as `Hdf5Backend` does.
 - `NDArray` fields work under numpy 2.5, which turned `numpy.typing.NDArray` into a `type` alias: their schema hashes
   match numpy 2.4's, so declared hashes stay valid, and arrays load back as arrays.
 - `DatasetArray` is importable from `versionable.hdf5`, so session code can narrow an ndarray field to it before calling
