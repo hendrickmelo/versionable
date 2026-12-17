@@ -34,7 +34,6 @@ TOML limitations compared to JSON:
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from typing import Any, ClassVar
 
 try:
@@ -43,27 +42,29 @@ try:
 except ImportError as e:
     raise ImportError("TOML backend requires tomlkit — install it with: `pip install tomlkit`") from e
 
-from versionable._backend import Backend, registerBackend
+from versionable._backend import registerBackend
 from versionable._base import Versionable, _resolveFields
+from versionable._text_backend import TextBackend
 from versionable._types import serialize
 from versionable.errors import BackendError
 
 
-class TomlBackend(Backend):
-    """TOML file backend for configuration data."""
+class TomlBackend(TextBackend):
+    """TOML backend for configuration data, to a file or a text stream."""
 
     nativeTypes: ClassVar[set[type]] = set()
+    formatName: ClassVar[str] = "TOML"
 
-    def save(
+    def _encode(
         self,
         fields: dict[str, Any],
         meta: dict[str, Any],
-        path: Path,
+        source: str,
         *,
         cls: type,
         _rootId: int | None = None,
         **kwargs: Any,
-    ) -> None:
+    ) -> str:
         fieldTypes = _resolveFields(cls)
         # Seed cycle detection with the root object's id (when provided
         # by ``_api.save``) so a self-reference is reported at the
@@ -90,28 +91,26 @@ class TomlBackend(Backend):
             data[key] = _toTomlSafe(value)
 
         try:
-            content = _emitWithCommentedDefaults(data, cls) if commentDefaults else tomlkit.dumps(data)
-            path.write_text(content, encoding="utf-8")
-        except (OSError, TypeError, TOMLKitError) as e:
-            raise BackendError(f"Failed to write TOML to {path}: {e}") from e
+            return _emitWithCommentedDefaults(data, cls) if commentDefaults else tomlkit.dumps(data)
+        except (TypeError, TOMLKitError) as e:
+            raise BackendError(f"Failed to write TOML to {source}: {e}") from e
 
-    def load(self, path: Path) -> tuple[dict[str, Any], dict[str, Any]]:
+    def _decode(self, text: str, source: str) -> tuple[dict[str, Any], dict[str, Any]]:
         try:
-            text = path.read_text(encoding="utf-8")
             data: dict[str, Any] = tomlkit.parse(text).unwrap()
-        except (OSError, TOMLKitError) as e:
-            raise BackendError(f"Failed to read TOML from {path}: {e}") from e
+        except TOMLKitError as e:
+            raise BackendError(f"Failed to read TOML from {source}: {e}") from e
 
         if not isinstance(data, dict):
-            raise BackendError(f"Expected TOML table in {path}, got {type(data).__name__}")
+            raise BackendError(f"Expected TOML table in {source}, got {type(data).__name__}")
 
         metaTable = data.pop("__versionable__", {})
         if not isinstance(metaTable, dict):
-            raise BackendError(f"Expected __versionable__ to be a table in {path}, got {type(metaTable).__name__}")
+            raise BackendError(f"Expected __versionable__ to be a table in {source}, got {type(metaTable).__name__}")
         fileFormat = metaTable.get("format", metaTable.get("__FORMAT__"))
         if fileFormat is not None:
             raise BackendError(
-                f"File {path} uses versionable format {fileFormat!r}, but this version only supports "
+                f"File {source} uses versionable format {fileFormat!r}, but this version only supports "
                 f"format-less files. Upgrade versionable to read this file."
             )
 
