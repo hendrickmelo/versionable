@@ -12,10 +12,11 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import os
 from pathlib import Path
 from typing import Any, TypeVar
 
-from versionable._backend import Backend, getBackend
+from versionable._backend import Backend, TextReader, TextWriter, getBackend
 from versionable._base import Versionable, _resolveFields, metadata
 from versionable._migration import applyMigrationRange
 from versionable._types import deserialize
@@ -25,10 +26,22 @@ logger = logging.getLogger(__name__)
 
 T = TypeVar("T", bound=Versionable)
 
+_STREAM_LABEL = "<stream>"
+
+
+def _streamBackend(backend: type[Backend] | None) -> Backend:
+    """Instantiate the backend for a stream, which has no extension to detect one from."""
+    if backend is None:
+        raise BackendError(
+            "A stream has no file extension to choose a backend from. "
+            "Pass backend= explicitly, e.g. backend=versionable.JsonBackend."
+        )
+    return backend()
+
 
 def save(
     obj: Versionable,
-    path: str | Path,
+    path: str | Path | TextWriter,
     *,
     backend: type[Backend] | None = None,
     commentDefaults: bool = False,
@@ -38,8 +51,11 @@ def save(
 
     Args:
         obj: A ``Versionable`` dataclass instance.
-        path: Output file path.  Backend is auto-detected from extension.
-        backend: Explicit backend class override.
+        path: Output file path, or a writable text stream such as
+            ``io.StringIO``.  For a path the backend is auto-detected
+            from the extension.  A stream is written at its current
+            position and is neither closed nor rewound.
+        backend: Explicit backend class override.  Required for a stream.
         commentDefaults: If True and the backend supports it (TOML, YAML),
             fields at their default value are written as commented-out
             lines.  Ignored by backends that don't support comments.
@@ -48,8 +64,13 @@ def save(
     """
     _ensureBackendsRegistered()
 
-    path = Path(path)
-    be = getBackend(path, explicit=backend)
+    target: Path | TextWriter
+    if isinstance(path, (str, os.PathLike)):
+        target = Path(path)
+        be = getBackend(target, explicit=backend)
+    else:
+        target = path
+        be = _streamBackend(backend)
 
     objType = type(obj)
     meta = metadata(objType)
@@ -82,12 +103,17 @@ def save(
     # Seed cycle detection with the root object's id so a self-reference
     # (e.g. ``n.children.append(n)``) is reported at the closing edge
     # ("children[0]") rather than one hop deeper.
-    be.save(rawFields, metaDict, path, cls=objType, commentDefaults=commentDefaults, _rootId=id(obj), **kwargs)
+    if isinstance(target, Path):
+        be.save(rawFields, metaDict, target, cls=objType, commentDefaults=commentDefaults, _rootId=id(obj), **kwargs)
+    else:
+        be.saveStream(
+            rawFields, metaDict, target, cls=objType, commentDefaults=commentDefaults, _rootId=id(obj), **kwargs
+        )
 
 
 def load[T: Versionable](
     cls: type[T],
-    path: str | Path,
+    path: str | Path | TextReader,
     *,
     backend: type[Backend] | None = None,
     preload: list[str] | str | None = None,
@@ -99,11 +125,17 @@ def load[T: Versionable](
 
     Args:
         cls: The target dataclass type.
-        path: Input file path.
-        backend: Explicit backend class override.
+        path: Input file path, or a readable text stream such as
+            ``io.StringIO``.  A stream is read from its current position
+            to the end and is neither closed nor rewound.
+        backend: Explicit backend class override.  Required for a stream.
         preload: Array field names to eagerly load, or ``'*'`` for all.
+            Ignored for a stream.
         metadataOnly: If True, array fields raise ``ArrayNotLoadedError``.
-        upgradeInPlace: If True, allow file modification during migration.
+            Ignored for a stream.
+        upgradeInPlace: If True, allow migrations marked
+            ``requiresUpgrade()`` to run.  Nothing is written back to
+            the file or stream.
         assumeVersion: Version to assume when the file has no ``version``
             metadata.  Defaults to the class's current version.
 
@@ -120,19 +152,25 @@ def load[T: Versionable](
     # Ensure backend module is imported so backends are registered
     _ensureBackendsRegistered()
 
-    path = Path(path)
-    be = getBackend(path, explicit=backend)
-
-    # Use lazy loading for HDF5 backend
     lazyFields: set[str] = set()
-    loadLazy = getattr(be, "loadLazy", None)
-    if loadLazy is not None and (preload != "*" or metadataOnly):
-        rawFields, fileMeta, lazyFields = loadLazy(path, cls=cls, preload=preload, metadataOnly=metadataOnly)
-    elif loadLazy is not None:
-        # HDF5 with preload="*" — use loadLazy so cls is available for type dispatch
-        rawFields, fileMeta, lazyFields = loadLazy(path, cls=cls, preload="*", metadataOnly=False)
+    source: Path | str
+    if isinstance(path, (str, os.PathLike)):
+        source = Path(path)
+        be = getBackend(source, explicit=backend)
+
+        # Use lazy loading for HDF5 backend
+        loadLazy = getattr(be, "loadLazy", None)
+        if loadLazy is not None and (preload != "*" or metadataOnly):
+            rawFields, fileMeta, lazyFields = loadLazy(source, cls=cls, preload=preload, metadataOnly=metadataOnly)
+        elif loadLazy is not None:
+            # HDF5 with preload="*" — use loadLazy so cls is available for type dispatch
+            rawFields, fileMeta, lazyFields = loadLazy(source, cls=cls, preload="*", metadataOnly=False)
+        else:
+            rawFields, fileMeta = be.load(source)
     else:
-        rawFields, fileMeta = be.load(path)
+        source = _STREAM_LABEL
+        be = _streamBackend(backend)
+        rawFields, fileMeta = be.loadStream(path)
 
     meta = metadata(cls)
     fileVersion = fileMeta.get("version")
@@ -145,7 +183,7 @@ def load[T: Versionable](
                 "No version found in '%s'. Treating as current version (%d) for %s. "
                 "If this file was written by an older version of the code, "
                 "pass assumeVersion= to load() to apply the correct migrations.",
-                path,
+                source,
                 meta.version,
                 meta.name,
             )
@@ -205,7 +243,7 @@ def load[T: Versionable](
                 kwargs[fieldName] = dcField.default_factory()
             else:
                 raise BackendError(
-                    f"Field '{fieldName}' is missing from '{path}' and has no default value. "
+                    f"Field '{fieldName}' is missing from '{source}' and has no default value. "
                     f"Class '{meta.name}' (version {meta.version}) requires this field. "
                     f"Either add '{fieldName}' to the file or give it a default in the dataclass."
                 )
